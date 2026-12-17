@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Todo List</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--line:#27334d;--text:#edf2ff;--muted:#aab6ce;--accent:#9bb8ff;--danger:#ff9d9d}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#1c2b4b 0,#0b1020 55%);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:32px 16px}
+main{max-width:720px;margin:0 auto}.eyebrow{color:var(--accent);font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1;margin:.35rem 0}.intro{color:var(--muted);margin:0 0 26px}
+.panel{background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 24px 70px #0005}
+form{display:flex;gap:10px;flex-wrap:wrap}input{flex:1;min-width:180px;background:#0d1425;border:1px solid var(--line);border-radius:12px;padding:13px 14px;color:var(--text);font:inherit}input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:650;cursor:pointer;background:var(--accent);color:#111827}button.secondary{background:#26334d;color:var(--text)}button.remove{background:transparent;color:var(--danger);padding:7px 10px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 12px;color:var(--muted);font-size:.9rem}.filters{display:flex;gap:6px;flex-wrap:wrap}.filters button{font-size:.82rem;padding:7px 10px}.filters button[aria-pressed=true]{background:var(--accent);color:#111827}
+ul{list-style:none;padding:0;margin:0}.task{display:flex;align-items:center;gap:12px;padding:13px 2px;border-top:1px solid var(--line)}.task:first-child{border-top:0}.task input{flex:0 0 19px;min-width:19px;width:19px;height:19px;accent-color:var(--accent)}.task label{flex:1;overflow-wrap:anywhere}.task.done label{text-decoration:line-through;color:var(--muted)}.empty{padding:28px 8px;text-align:center;color:var(--muted)}.footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:16px;color:var(--muted);font-size:.85rem;flex-wrap:wrap}
+@media(max-width:480px){body{padding:22px 12px}.panel{padding:16px}form button{width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Simple • Private • Local</div>
+  <h1>Your tasks, in one place.</h1>
+  <p class="intro">A lightweight to-do list. Your tasks stay in this browser using local storage.</p>
+  <section class="panel" aria-label="Todo list">
+    <form id="add-form">
+      <input id="task-input" type="text" maxlength="240" placeholder="What needs to get done?" aria-label="New task" required>
+      <button type="submit">Add task</button>
+    </form>
+    <div class="toolbar">
+      <span id="count" aria-live="polite">0 tasks</span>
+      <div class="filters" aria-label="Filter tasks">
+        <button class="secondary" type="button" data-filter="all" aria-pressed="true">All</button>
+        <button class="secondary" type="button" data-filter="active" aria-pressed="false">Active</button>
+        <button class="secondary" type="button" data-filter="done" aria-pressed="false">Done</button>
+      </div>
+    </div>
+    <ul id="tasks"></ul>
+    <div id="empty" class="empty">Nothing here yet. Add your first task above.</div>
+    <div class="footer">
+      <span id="remaining">0 remaining</span>
+      <button id="clear-done" class="secondary" type="button">Clear completed</button>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const KEY = "todo-list-app.tasks.v1";
+  const form = document.querySelector("#add-form");
+  const input = document.querySelector("#task-input");
+  const list = document.querySelector("#tasks");
+  const empty = document.querySelector("#empty");
+  const count = document.querySelector("#count");
+  const remaining = document.querySelector("#remaining");
+  const filters = [...document.querySelectorAll("[data-filter]")];
+  let filter = "all";
+  let tasks = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
+    if (Array.isArray(saved)) tasks = saved.filter(t => t && typeof t.id === "string" && typeof t.text === "string" && typeof t.done === "boolean");
+  } catch { tasks = []; }
+  let storageFailed = false;
+  const persist = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(tasks)); storageFailed = false; }
+    catch { storageFailed = true; }
+  };
+  const render = () => {
+    list.replaceChildren();
+    const visible = tasks.filter(t => filter === "all" || (filter === "active" ? !t.done : t.done));
+    empty.hidden = visible.length > 0;
+    empty.textContent = tasks.length === 0 ? "Nothing here yet. Add your first task above." : "No tasks in this view.";
+    for (const task of visible) {
+      const item = document.createElement("li");
+      item.className = "task" + (task.done ? " done" : "");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox"; checkbox.checked = task.done;
+      checkbox.id = "task-" + task.id;
+      checkbox.setAttribute("aria-label", "Mark task complete");
+      checkbox.addEventListener("change", () => { task.done = checkbox.checked; persist(); render(); });
+      const label = document.createElement("label");
+      label.htmlFor = checkbox.id;
+      label.textContent = task.text;
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "remove"; remove.textContent = "Delete";
+      remove.setAttribute("aria-label", "Delete " + task.text);
+      remove.addEventListener("click", () => { tasks = tasks.filter(t => t.id !== task.id); persist(); render(); });
+      item.append(checkbox, label, remove);
+      list.append(item);
+    }
+    const active = tasks.filter(t => !t.done).length;
+    count.textContent = tasks.length + (tasks.length === 1 ? " task" : " tasks");
+    remaining.textContent = storageFailed ? "Storage unavailable — changes may not persist." : active + " remaining";
+    for (const button of filters) button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+  };
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    tasks.unshift({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()), text, done: false });
+    persist(); input.value = ""; render(); input.focus();
+  });
+  for (const button of filters) button.addEventListener("click", () => { filter = button.dataset.filter; render(); });
+  document.querySelector("#clear-done").addEventListener("click", () => { tasks = tasks.filter(t => !t.done); persist(); render(); });
+  render();
+})();
+</script>
+</body>
+</html>
