@@ -60,9 +60,10 @@ ul{list-style:none;padding:0;margin:0}.task{display:flex;align-items:center;gap:
     const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
     if (Array.isArray(saved)) tasks = saved.filter(t => t && typeof t.id === "string" && typeof t.text === "string" && typeof t.done === "boolean");
   } catch { tasks = []; }
+  let storageFailed = false;
   const persist = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(tasks)); }
-    catch { remaining.textContent = "Storage unavailable — changes may not persist."; }
+    try { localStorage.setItem(KEY, JSON.stringify(tasks)); storageFailed = false; }
+    catch { storageFailed = true; }
   };
   const render = () => {
     list.replaceChildren();
@@ -74,9 +75,11 @@ ul{list-style:none;padding:0;margin:0}.task{display:flex;align-items:center;gap:
       item.className = "task" + (task.done ? " done" : "");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox"; checkbox.checked = task.done;
+      checkbox.id = "task-" + task.id;
       checkbox.setAttribute("aria-label", "Mark task complete");
       checkbox.addEventListener("change", () => { task.done = checkbox.checked; persist(); render(); });
       const label = document.createElement("label");
+      label.htmlFor = checkbox.id;
       label.textContent = task.text;
       const remove = document.createElement("button");
       remove.type = "button"; remove.className = "remove"; remove.textContent = "Delete";
@@ -87,7 +90,7 @@ ul{list-style:none;padding:0;margin:0}.task{display:flex;align-items:center;gap:
     }
     const active = tasks.filter(t => !t.done).length;
     count.textContent = tasks.length + (tasks.length === 1 ? " task" : " tasks");
-    remaining.textContent = active + " remaining";
+    remaining.textContent = storageFailed ? "Storage unavailable — changes may not persist." : active + " remaining";
     for (const button of filters) button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
   };
   form.addEventListener("submit", event => {
